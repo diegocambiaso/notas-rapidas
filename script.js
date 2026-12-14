@@ -2,6 +2,11 @@
   'use strict';
 
   const STORAGE_KEY = 'notas_rapidas_items_v1';
+  const TAG_LABELS = {
+    normal: 'Normal',
+    importante: 'Importante',
+    urgente: 'Urgente',
+  };
 
   const form = document.getElementById('note-form');
   const input = document.getElementById('note-input');
@@ -16,6 +21,22 @@
   let items = loadItems();
   let currentFilter = 'all';
   let searchQuery = '';
+
+  function sanitizeTag(tag) {
+    return Object.prototype.hasOwnProperty.call(TAG_LABELS, tag) ? tag : 'normal';
+  }
+
+  function getSelectedTag() {
+    const selected = form.querySelector('input[name="note-tag"]:checked');
+    return selected ? sanitizeTag(selected.value) : 'normal';
+  }
+
+  function resetSelectedTag() {
+    const defaultOption = form.querySelector('input[name="note-tag"][value="normal"]');
+    if (defaultOption) {
+      defaultOption.checked = true;
+    }
+  }
 
   function normalizeText(value) {
     return value
@@ -49,6 +70,7 @@
           id: item.id,
           text: item.text,
           completed: Boolean(item.completed),
+          tag: sanitizeTag(item.tag),
           createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
         }));
     } catch {
@@ -64,7 +86,7 @@
     }
   }
 
-  function addItem(rawText) {
+  function addItem(rawText, rawTag) {
     const text = rawText.trim();
     if (!text) {
       input.focus();
@@ -75,6 +97,7 @@
       id: generateId(),
       text,
       completed: false,
+      tag: sanitizeTag(rawTag),
       createdAt: Date.now(),
     };
 
@@ -92,6 +115,7 @@
 
     saveItems();
     input.value = '';
+    resetSelectedTag();
     input.focus();
     render();
   }
@@ -166,8 +190,10 @@
   }
 
   function createNoteElement(item) {
+    const tag = sanitizeTag(item.tag);
+
     const li = document.createElement('li');
-    li.className = item.completed ? 'note-item is-completed' : 'note-item';
+    li.className = item.completed ? `note-item tag-${tag} is-completed` : `note-item tag-${tag}`;
     li.dataset.id = item.id;
 
     const checkboxId = `note-${item.id}`;
@@ -184,10 +210,23 @@
         : `Marcar "${item.text}" como completada`
     );
 
+    const content = document.createElement('div');
+    content.className = 'note-content';
+
     const label = document.createElement('label');
     label.className = 'note-text';
     label.htmlFor = checkboxId;
     label.textContent = item.text;
+
+    const tagBadge = document.createElement('span');
+    tagBadge.className = 'note-tag';
+
+    const tagDot = document.createElement('span');
+    tagDot.className = `tag-dot tag-dot--${tag}`;
+    tagDot.setAttribute('aria-hidden', 'true');
+
+    tagBadge.append(tagDot, document.createTextNode(TAG_LABELS[tag]));
+    content.append(label, tagBadge);
 
     const deleteBtn = document.createElement('button');
     deleteBtn.type = 'button';
@@ -196,7 +235,7 @@
     deleteBtn.setAttribute('aria-label', `Eliminar "${item.text}"`);
     deleteBtn.title = 'Eliminar';
 
-    li.append(checkbox, label, deleteBtn);
+    li.append(checkbox, content, deleteBtn);
     return li;
   }
 
@@ -234,7 +273,7 @@
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    addItem(input.value);
+    addItem(input.value, getSelectedTag());
   });
 
   notesList.addEventListener('change', (event) => {
