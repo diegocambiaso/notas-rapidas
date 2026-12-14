@@ -28,6 +28,16 @@
     </form>
 
     <section class="list-section" aria-label="Lista de notas y pendientes">
+      <div class="search-bar">
+        <label for="search-input" class="sr-only">Buscar notas</label>
+        <input
+          id="search-input"
+          class="search-input"
+          type="search"
+          placeholder="Buscar notas..."
+          autocomplete="off"
+        />
+      </div>
       <ul id="notes-list" class="notes-list" aria-live="polite"></ul>
       <p id="empty-state" class="empty-state">No hay notas ni pendientes todavía.</p>
     </section>
