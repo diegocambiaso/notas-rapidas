@@ -5,6 +5,7 @@
 
   const form = document.getElementById('note-form');
   const input = document.getElementById('note-input');
+  const searchInput = document.getElementById('search-input');
   const notesList = document.getElementById('notes-list');
   const emptyState = document.getElementById('empty-state');
   const footer = document.getElementById('app-footer');
@@ -14,6 +15,14 @@
 
   let items = loadItems();
   let currentFilter = 'all';
+  let searchQuery = '';
+
+  function normalizeText(value) {
+    return value
+      .toLocaleLowerCase('es')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+  }
 
   function generateId() {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -75,6 +84,12 @@
       currentFilter = 'all';
     }
 
+    const trimmedQuery = searchQuery.trim();
+    if (trimmedQuery && !normalizeText(text).includes(normalizeText(trimmedQuery))) {
+      searchQuery = '';
+      searchInput.value = '';
+    }
+
     saveItems();
     input.value = '';
     input.focus();
@@ -106,18 +121,34 @@
   }
 
   function getFilteredItems() {
+    let filtered = items;
+
     if (currentFilter === 'pending') {
-      return items.filter((item) => !item.completed);
+      filtered = filtered.filter((item) => !item.completed);
+    } else if (currentFilter === 'completed') {
+      filtered = filtered.filter((item) => item.completed);
     }
-    if (currentFilter === 'completed') {
-      return items.filter((item) => item.completed);
+
+    const normalizedQuery = normalizeText(searchQuery.trim());
+    if (normalizedQuery) {
+      filtered = filtered.filter((item) => normalizeText(item.text).includes(normalizedQuery));
     }
-    return items;
+
+    return filtered;
   }
 
   function getEmptyMessage() {
     if (items.length === 0) {
       return 'No hay notas ni pendientes todavía.';
+    }
+    if (searchQuery.trim() !== '') {
+      if (currentFilter === 'pending') {
+        return 'No se encontraron pendientes que coincidan con tu búsqueda.';
+      }
+      if (currentFilter === 'completed') {
+        return 'No se encontraron notas completadas que coincidan con tu búsqueda.';
+      }
+      return 'No se encontraron notas que coincidan con tu búsqueda.';
     }
     if (currentFilter === 'pending') {
       return 'No hay pendientes.';
@@ -241,6 +272,11 @@
   });
 
   clearCompletedBtn.addEventListener('click', clearCompleted);
+
+  searchInput.addEventListener('input', (event) => {
+    searchQuery = event.target.value;
+    render();
+  });
 
   window.addEventListener('storage', (event) => {
     if (event.key === STORAGE_KEY) {
