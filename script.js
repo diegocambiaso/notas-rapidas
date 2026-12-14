@@ -2,9 +2,15 @@
   'use strict';
 
   const STORAGE_KEY = 'notas_rapidas_items_v1';
+  const TAG_LABELS = {
+    normal: 'Normal',
+    importante: 'Importante',
+    urgente: 'Urgente',
+  };
 
   const form = document.getElementById('note-form');
   const input = document.getElementById('note-input');
+  const searchInput = document.getElementById('search-input');
   const notesList = document.getElementById('notes-list');
   const emptyState = document.getElementById('empty-state');
   const footer = document.getElementById('app-footer');
@@ -14,6 +20,30 @@
 
   let items = loadItems();
   let currentFilter = 'all';
+  let searchQuery = '';
+
+  function sanitizeTag(tag) {
+    return Object.prototype.hasOwnProperty.call(TAG_LABELS, tag) ? tag : 'normal';
+  }
+
+  function getSelectedTag() {
+    const selected = form.querySelector('input[name="note-tag"]:checked');
+    return selected ? sanitizeTag(selected.value) : 'normal';
+  }
+
+  function resetSelectedTag() {
+    const defaultOption = form.querySelector('input[name="note-tag"][value="normal"]');
+    if (defaultOption) {
+      defaultOption.checked = true;
+    }
+  }
+
+  function normalizeText(value) {
+    return value
+      .toLocaleLowerCase('es')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+  }
 
   function generateId() {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -40,6 +70,7 @@
           id: item.id,
           text: item.text,
           completed: Boolean(item.completed),
+          tag: sanitizeTag(item.tag),
           createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
         }));
     } catch {
@@ -55,7 +86,7 @@
     }
   }
 
-  function addItem(rawText) {
+  function addItem(rawText, rawTag) {
     const text = rawText.trim();
     if (!text) {
       input.focus();
@@ -66,6 +97,7 @@
       id: generateId(),
       text,
       completed: false,
+      tag: sanitizeTag(rawTag),
       createdAt: Date.now(),
     };
 
@@ -75,8 +107,15 @@
       currentFilter = 'all';
     }
 
+    const trimmedQuery = searchQuery.trim();
+    if (trimmedQuery && !normalizeText(text).includes(normalizeText(trimmedQuery))) {
+      searchQuery = '';
+      searchInput.value = '';
+    }
+
     saveItems();
     input.value = '';
+    resetSelectedTag();
     input.focus();
     render();
   }
@@ -106,18 +145,34 @@
   }
 
   function getFilteredItems() {
+    let filtered = items;
+
     if (currentFilter === 'pending') {
-      return items.filter((item) => !item.completed);
+      filtered = filtered.filter((item) => !item.completed);
+    } else if (currentFilter === 'completed') {
+      filtered = filtered.filter((item) => item.completed);
     }
-    if (currentFilter === 'completed') {
-      return items.filter((item) => item.completed);
+
+    const normalizedQuery = normalizeText(searchQuery.trim());
+    if (normalizedQuery) {
+      filtered = filtered.filter((item) => normalizeText(item.text).includes(normalizedQuery));
     }
-    return items;
+
+    return filtered;
   }
 
   function getEmptyMessage() {
     if (items.length === 0) {
       return 'No hay notas ni pendientes todavía.';
+    }
+    if (searchQuery.trim() !== '') {
+      if (currentFilter === 'pending') {
+        return 'No se encontraron pendientes que coincidan con tu búsqueda.';
+      }
+      if (currentFilter === 'completed') {
+        return 'No se encontraron notas completadas que coincidan con tu búsqueda.';
+      }
+      return 'No se encontraron notas que coincidan con tu búsqueda.';
     }
     if (currentFilter === 'pending') {
       return 'No hay pendientes.';
@@ -135,8 +190,10 @@
   }
 
   function createNoteElement(item) {
+    const tag = sanitizeTag(item.tag);
+
     const li = document.createElement('li');
-    li.className = item.completed ? 'note-item is-completed' : 'note-item';
+    li.className = item.completed ? `note-item tag-${tag} is-completed` : `note-item tag-${tag}`;
     li.dataset.id = item.id;
 
     const checkboxId = `note-${item.id}`;
@@ -153,10 +210,23 @@
         : `Marcar "${item.text}" como completada`
     );
 
+    const content = document.createElement('div');
+    content.className = 'note-content';
+
     const label = document.createElement('label');
     label.className = 'note-text';
     label.htmlFor = checkboxId;
     label.textContent = item.text;
+
+    const tagBadge = document.createElement('span');
+    tagBadge.className = 'note-tag';
+
+    const tagDot = document.createElement('span');
+    tagDot.className = `tag-dot tag-dot--${tag}`;
+    tagDot.setAttribute('aria-hidden', 'true');
+
+    tagBadge.append(tagDot, document.createTextNode(TAG_LABELS[tag]));
+    content.append(label, tagBadge);
 
     const deleteBtn = document.createElement('button');
     deleteBtn.type = 'button';
@@ -165,7 +235,7 @@
     deleteBtn.setAttribute('aria-label', `Eliminar "${item.text}"`);
     deleteBtn.title = 'Eliminar';
 
-    li.append(checkbox, label, deleteBtn);
+    li.append(checkbox, content, deleteBtn);
     return li;
   }
 
@@ -203,7 +273,7 @@
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    addItem(input.value);
+    addItem(input.value, getSelectedTag());
   });
 
   notesList.addEventListener('change', (event) => {
@@ -241,6 +311,11 @@
   });
 
   clearCompletedBtn.addEventListener('click', clearCompleted);
+
+  searchInput.addEventListener('input', (event) => {
+    searchQuery = event.target.value;
+    render();
+  });
 
   window.addEventListener('storage', (event) => {
     if (event.key === STORAGE_KEY) {
