@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notas rápidas</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="./script.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="app-header">
+      <h1>Notas rápidas</h1>
+      <p class="subtitle">Anota ideas y pendientes en un solo lugar.</p>
+    </header>
+
+    <form id="note-form" class="note-form" novalidate>
+      <label for="note-input" class="sr-only">Nueva nota o pendiente</label>
+      <input
+        id="note-input"
+        type="text"
+        placeholder="Escribe una nota o pendiente..."
+        autocomplete="off"
+        maxlength="300"
+        required
+      />
+      <button type="submit" class="btn-add">Agregar</button>
+    </form>
+
+    <section class="list-section" aria-label="Lista de notas y pendientes">
+      <ul id="notes-list" class="notes-list" aria-live="polite"></ul>
+      <p id="empty-state" class="empty-state">No hay notas ni pendientes todavía.</p>
+    </section>
+
+    <footer id="app-footer" class="app-footer" hidden>
+      <span id="items-counter" class="items-counter"></span>
+
+      <div class="filters" role="group" aria-label="Filtrar elementos">
+        <button type="button" class="filter-btn is-active" data-filter="all" aria-pressed="true">
+          Todas
+        </button>
+        <button type="button" class="filter-btn" data-filter="pending" aria-pressed="false">
+          Pendientes
+        </button>
+        <button type="button" class="filter-btn" data-filter="completed" aria-pressed="false">
+          Completadas
+        </button>
+      </div>
+
+      <button type="button" id="clear-completed" class="btn-clear" hidden>
+        Limpiar completadas
+      </button>
+    </footer>
+  </main>
+</body>
+</html>

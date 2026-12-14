@@ -1,0 +1,253 @@
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'notas_rapidas_items_v1';
+
+  const form = document.getElementById('note-form');
+  const input = document.getElementById('note-input');
+  const notesList = document.getElementById('notes-list');
+  const emptyState = document.getElementById('empty-state');
+  const footer = document.getElementById('app-footer');
+  const itemsCounter = document.getElementById('items-counter');
+  const filtersContainer = document.querySelector('.filters');
+  const clearCompletedBtn = document.getElementById('clear-completed');
+
+  let items = loadItems();
+  let currentFilter = 'all';
+
+  function generateId() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+  }
+
+  function loadItems() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter(
+          (item) =>
+            item &&
+            typeof item === 'object' &&
+            typeof item.id === 'string' &&
+            typeof item.text === 'string'
+        )
+        .map((item) => ({
+          id: item.id,
+          text: item.text,
+          completed: Boolean(item.completed),
+          createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
+        }));
+    } catch {
+      return [];
+    }
+  }
+
+  function saveItems() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    } catch {
+      // Ignorar errores de almacenamiento (por ejemplo, modo privado o cuota llena)
+    }
+  }
+
+  function addItem(rawText) {
+    const text = rawText.trim();
+    if (!text) {
+      input.focus();
+      return;
+    }
+
+    const newItem = {
+      id: generateId(),
+      text,
+      completed: false,
+      createdAt: Date.now(),
+    };
+
+    items.unshift(newItem);
+
+    if (currentFilter === 'completed') {
+      currentFilter = 'all';
+    }
+
+    saveItems();
+    input.value = '';
+    input.focus();
+    render();
+  }
+
+  function toggleItem(id) {
+    const target = items.find((item) => item.id === id);
+    if (!target) return;
+    target.completed = !target.completed;
+    saveItems();
+    render();
+  }
+
+  function deleteItem(id) {
+    const nextItems = items.filter((item) => item.id !== id);
+    if (nextItems.length === items.length) return;
+    items = nextItems;
+    saveItems();
+    render();
+  }
+
+  function clearCompleted() {
+    const nextItems = items.filter((item) => !item.completed);
+    if (nextItems.length === items.length) return;
+    items = nextItems;
+    saveItems();
+    render();
+  }
+
+  function getFilteredItems() {
+    if (currentFilter === 'pending') {
+      return items.filter((item) => !item.completed);
+    }
+    if (currentFilter === 'completed') {
+      return items.filter((item) => item.completed);
+    }
+    return items;
+  }
+
+  function getEmptyMessage() {
+    if (items.length === 0) {
+      return 'No hay notas ni pendientes todavía.';
+    }
+    if (currentFilter === 'pending') {
+      return 'No hay pendientes.';
+    }
+    if (currentFilter === 'completed') {
+      return 'No hay elementos completados.';
+    }
+    return 'No hay notas ni pendientes todavía.';
+  }
+
+  function formatCounter(pendingCount) {
+    if (pendingCount === 0) return 'Todo completado';
+    if (pendingCount === 1) return '1 pendiente';
+    return `${pendingCount} pendientes`;
+  }
+
+  function createNoteElement(item) {
+    const li = document.createElement('li');
+    li.className = item.completed ? 'note-item is-completed' : 'note-item';
+    li.dataset.id = item.id;
+
+    const checkboxId = `note-${item.id}`;
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'note-checkbox';
+    checkbox.id = checkboxId;
+    checkbox.checked = item.completed;
+    checkbox.setAttribute(
+      'aria-label',
+      item.completed
+        ? `Marcar "${item.text}" como pendiente`
+        : `Marcar "${item.text}" como completada`
+    );
+
+    const label = document.createElement('label');
+    label.className = 'note-text';
+    label.htmlFor = checkboxId;
+    label.textContent = item.text;
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'btn-delete';
+    deleteBtn.textContent = '×';
+    deleteBtn.setAttribute('aria-label', `Eliminar "${item.text}"`);
+    deleteBtn.title = 'Eliminar';
+
+    li.append(checkbox, label, deleteBtn);
+    return li;
+  }
+
+  function render() {
+    const filteredItems = getFilteredItems();
+    const fragment = document.createDocumentFragment();
+
+    for (const item of filteredItems) {
+      fragment.appendChild(createNoteElement(item));
+    }
+
+    notesList.replaceChildren(fragment);
+
+    const isFilteredEmpty = filteredItems.length === 0;
+    emptyState.hidden = !isFilteredEmpty;
+    if (isFilteredEmpty) {
+      emptyState.textContent = getEmptyMessage();
+    }
+
+    const totalCount = items.length;
+    const completedCount = items.filter((item) => item.completed).length;
+    const pendingCount = totalCount - completedCount;
+
+    footer.hidden = totalCount === 0;
+    itemsCounter.textContent = formatCounter(pendingCount);
+    clearCompletedBtn.hidden = completedCount === 0;
+
+    const filterButtons = filtersContainer.querySelectorAll('.filter-btn');
+    for (const btn of filterButtons) {
+      const isActive = btn.dataset.filter === currentFilter;
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+    }
+  }
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    addItem(input.value);
+  });
+
+  notesList.addEventListener('change', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement) || !target.classList.contains('note-checkbox')) {
+      return;
+    }
+    const itemEl = target.closest('.note-item');
+    if (itemEl && itemEl.dataset.id) {
+      toggleItem(itemEl.dataset.id);
+    }
+  });
+
+  notesList.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const deleteBtn = target.closest('.btn-delete');
+    if (!deleteBtn) return;
+    const itemEl = deleteBtn.closest('.note-item');
+    if (itemEl && itemEl.dataset.id) {
+      deleteItem(itemEl.dataset.id);
+    }
+  });
+
+  filtersContainer.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const btn = target.closest('.filter-btn');
+    if (!btn) return;
+    const nextFilter = btn.dataset.filter;
+    if (nextFilter === 'all' || nextFilter === 'pending' || nextFilter === 'completed') {
+      currentFilter = nextFilter;
+      render();
+    }
+  });
+
+  clearCompletedBtn.addEventListener('click', clearCompleted);
+
+  window.addEventListener('storage', (event) => {
+    if (event.key === STORAGE_KEY) {
+      items = loadItems();
+      render();
+    }
+  });
+
+  render();
+})();
